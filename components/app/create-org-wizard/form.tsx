@@ -32,7 +32,7 @@ export function CreateOrgForm() {
   const router = useRouter();
   const isSelfHosted = useIsSelfHosted();
   const vercelUrl = useVercelUrl();
-  const { signOut } = useAuth();
+  const { signInWithOIDC, isLoaded } = useAuth();
 
   const { executeAsync: createOrg, isPending } = useAction(createOrgAction);
 
@@ -54,9 +54,6 @@ export function CreateOrgForm() {
 
   const organizationName = watch("orgName");
 
-  useEffect(() => {
-    signOut();
-  }, []);
 
   useEffect(() => {
     setValue("orgSubdomain", convertToSubdomain(organizationName));
@@ -86,7 +83,7 @@ export function CreateOrgForm() {
       });
     } else {
       setError("root.serverError", {
-        message: "An error occured. Please try again.",
+        message: response?.data?.message || "An error occurred. Please try again.",
       });
     }
   };
@@ -157,6 +154,7 @@ export function CreateOrgForm() {
                   </FormItem>
                 )}
               />
+              <Button type="button" variant="outline" className="w-full" disabled={!isLoaded} onClick={()=>void signInWithOIDC()}>Sign in with Authentik</Button>
               <Button type="submit" loading={isPending} className="w-full">
                 Create platform
               </Button>
