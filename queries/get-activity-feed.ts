@@ -2,7 +2,7 @@
 
 import { db } from "@/db/db";
 import { sql } from "kysely";
-import { cosineDistance } from "pgvector/kysely";
+import { searchContent } from "@/lib/cloudflare-vectors";
 import {
   ActivityFeedItem,
   FeedbackCategories,
@@ -56,6 +56,9 @@ export async function getActivityFeedQuery({
       }
     }
 
+    const matches = isSearching && searchVector ? await searchContent(orgId,searchVector) : [];
+    const matchJson = JSON.stringify(matches.filter(m=>m.distance<maxDistance));
+    const distance = (id:string)=>sql<number | null>`(SELECT json_extract(value,'$.distance') FROM json_each(${matchJson}) WHERE json_extract(value,'$.id') = ${sql.ref(id)})`;
     let feedbackQuery = db
       .selectFrom("feedback")
       .leftJoin("user", "feedback.authorId", "user.id")
@@ -96,7 +99,7 @@ export async function getActivityFeedQuery({
       "user.name as authorName",
       "user.photoURL as authorPhotoURL",
       ...(isSearching
-        ? [cosineDistance("feedback.embedding", searchVector).as("distance")]
+        ? [distance("feedback.id").as("distance")]
         : [sql<null>`null`.as("distance")]),
     ]);
 
@@ -118,12 +121,12 @@ export async function getActivityFeedQuery({
         sql<FeedbackCategory | null>`null`.as("category"),
         sql<FeedbackStatus | null>`null`.as("status"),
         sql<string>`'comment'`.as("type"),
-        sql<string>`'0'`.as("commentCount"),
+        sql<string>`0`.as("commentCount"),
         "user.id as authorId",
         "user.name as authorName",
         "user.photoURL as authorPhotoURL",
         ...(isSearching
-          ? [cosineDistance("comment.embedding", searchVector).as("distance")]
+          ? [distance("comment.id").as("distance")]
           : [sql<null>`null`.as("distance")]),
       ]);
 
