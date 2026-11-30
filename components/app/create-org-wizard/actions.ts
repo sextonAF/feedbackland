@@ -15,6 +15,9 @@ export const createOrgAction = actionClient
   .inputSchema(createOrgSchema)
   .action(async ({ parsedInput: { orgName, orgSubdomain } }) => {
     try {
+      const cookie=(await cookies()).get(SESSION_COOKIE)?.value;
+      const identity=await readSession(new Request("https://internal.invalid",{headers:{cookie:cookie?SESSION_COOKIE+"="+cookie:""}}));
+      if(!identity || identity.email.toLowerCase()!==process.env.SETUP_ADMIN_EMAIL?.toLowerCase()) return {success:false,message:"Sign in as the designated setup administrator first."};
       // On a self-hosted instance /get-started is a one-time setup step, not a
       // public signup funnel. Once the operator has claimed a board, close the
       // door — otherwise anyone who finds the URL can create orgs (and their
