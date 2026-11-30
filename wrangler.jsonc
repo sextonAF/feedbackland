@@ -19,5 +19,14 @@
   },
   "ai": {
     "binding": "AI"
-  }
+  },
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "r2_buckets": [
+    {
+      "binding": "IMAGES",
+      "bucket_name": "feedbackland-images"
+    }
+  ]
 }
