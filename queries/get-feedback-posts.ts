@@ -76,7 +76,7 @@ export const getFeedbackPostsQuery = async ({
         // Date, which only holds milliseconds. Paging on the rounded value
         // silently strands every row inside the cursor's millisecond, so keep
         // an exact copy for the cursor. Stripped again before returning.
-        sql<string>`to_char(${sql.ref("feedback.createdAt")} at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
+        sql<string>`CAST(${sql.ref("feedback.createdAt")} AS TEXT)`.as(
           "createdAtExact",
         ),
       ]);
@@ -153,7 +153,7 @@ export const getFeedbackPostsQuery = async ({
               // Compare against the exact stored timestamp, not `new Date(...)`
               // — that would round to milliseconds again and drop the rows this
               // cursor is meant to resume from.
-              const at = sql<Date>`${cursor.createdAt}::timestamptz`;
+              const at = sql<Date>`${cursor.createdAt}`;
 
               return eb.or([
                 eb("feedback.createdAt", "<", at),
