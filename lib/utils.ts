@@ -1,7 +1,5 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
-import { supabase } from "@/lib/supabase";
-import { v4 as uuidv4 } from "uuid";
 import imageSize from "image-size";
 import { validate as uuidValidate, version as uuidVersion } from "uuid";
 
@@ -207,29 +205,21 @@ function base64ToBlob({
 }
 
 export const uploadImage = async (base64: string) => {
-  try {
-    const { extension, contentType } = getImageInfoFromDataUrl(base64);
-    const blob = base64ToBlob({
-      base64,
-      contentType: contentType || "image/jpeg",
-    });
-    const filename = `image-${uuidv4()}.${extension || "jpg"}`;
-    const { error } = await supabase.storage
-      .from("images")
-      .upload(filename, blob);
-
-    if (error) {
-      throw error;
-    }
-
-    const {
-      data: { publicUrl },
-    } = supabase.storage.from("images").getPublicUrl(filename);
-
-    return { publicUrl };
-  } catch (error) {
-    throw error;
+  const {contentType}=getImageInfoFromDataUrl(base64);
+  if (!contentType || !["image/jpeg","image/png","image/gif","image/webp"].includes(contentType)) {
+    throw new Error("Unsupported image format");
   }
+  if (base64.length>Math.ceil(5*1024*1024/3)*4+128) throw new Error("Image too large");
+  const blob=base64ToBlob({base64,contentType});
+  if(blob.size>5*1024*1024) throw new Error("Image too large");
+  const origin=typeof window!=="undefined" ? window.location.origin : process.env.APP_ORIGIN;
+  if(!origin) throw new Error("Missing application origin");
+  const response=await fetch(new URL("/api/images",origin),{
+    method:"POST",headers:{"Content-Type":contentType,...(typeof window==="undefined"?{Origin:origin}:{})},body:blob
+  });
+  if(!response.ok) throw new Error("Image upload failed ("+response.status+")");
+  const result=await response.json() as {publicUrl:string};
+  return {publicUrl:result.publicUrl};
 };
 
 export const processImagesInHTML = async (html: string) => {
