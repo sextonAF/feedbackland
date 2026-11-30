@@ -100,6 +100,7 @@ export const getFeedbackPostsQuery = async ({
         .orderBy("feedback.id", "desc");
 
       if (cursor && typeof cursor.distance === "number") {
+        const cursorDistance=cursor.distance;
         // Search orders by distance ascending, so the next page is the rows
         // *further* from the query than the cursor. Comparing "<" here walked
         // backwards into rows already returned, so the list never advanced and
@@ -109,13 +110,13 @@ export const getFeedbackPostsQuery = async ({
             eb(
               distance,
               ">",
-              cursor.distance,
+              cursorDistance,
             ),
             eb.and([
               eb(
                 distance,
                 "=",
-                cursor.distance,
+                cursorDistance,
               ),
               eb("feedback.id", "<", cursor.id),
             ]),
