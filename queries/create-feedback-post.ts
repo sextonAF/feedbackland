@@ -51,7 +51,7 @@ const getTitleAndCategory = async ({ plainText }: { plainText: string }) => {
 
     const parsedContent = JSON.parse(content) as {
       title: string;
-      category: FeedbackCategory;
+      category: Exclude<FeedbackCategory,null>;
     };
 
     const { title, category } = parsedContent;
