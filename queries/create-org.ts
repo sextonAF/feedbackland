@@ -25,8 +25,8 @@ export const createOrgQuery = async ({
   orgSubdomain: string;
 }) => {
   try {
-    return await db.transaction().execute(async (trx) => {
-      const org = await trx
+    
+      const org = await db
         .insertInto("org")
         .values({
           id: uuidv4(),
@@ -37,42 +37,9 @@ export const createOrgQuery = async ({
         .returningAll()
         .executeTakeFirstOrThrow();
 
-      await trx
-        .insertInto("feedback")
-        .values([
-          {
-            title: "Example post - Add a dark mode option",
-            description:
-              "I often use the platform late at night, and the bright white interface can be quite harsh on the eyes in a dark room. So having the option to toggle on a dark mode would be great!",
-            category: "idea",
-            authorId: null,
-            orgId: org.id,
-            embedding: null,
-          },
-          {
-            title: "Example post - Make search more powerful",
-            description:
-              "It would be great if the search could find relevant results even if I don't type the exact word, like finding synonyms.",
-            category: "general feedback",
-            authorId: null,
-            orgId: org.id,
-            embedding: null,
-          },
-          {
-            title: "Example post - The dashboard loads very slowly",
-            description: `The dashboard's performance is very poor, often leading to slow loads or complete timeouts.`,
-            category: "issue",
-            authorId: null,
-            orgId: org.id,
-            embedding: null,
-          },
-        ])
-        .execute();
-
       return org;
-    });
   } catch (error: any) {
-    if (error?.code === "23505") {
+    if (String(error?.message).includes("UNIQUE constraint failed: org.orgSubdomain")) {
       throw new Error("duplicate subdomain");
     }
 
