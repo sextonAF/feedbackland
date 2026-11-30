@@ -1,6 +1,7 @@
 "server-only";
 
 import { db } from "@/db/db";
+import { indexContent } from "@/lib/cloudflare-vectors";
 import {
   clean,
   generateSQLEmbedding,
@@ -23,6 +24,8 @@ export async function createCommentQuery({
   parentCommentId: string | null;
 }) {
   try {
+    await db.selectFrom("feedback").select("id").where("id","=",postId).where("orgId","=",orgId).executeTakeFirstOrThrow();
+    if(parentCommentId) await db.selectFrom("comment").select("id").where("id","=",parentCommentId).where("postId","=",postId).executeTakeFirstOrThrow();
     const imageUrls = getImageUrls(content);
     const plainText = getPlainText(content);
 
@@ -51,6 +54,10 @@ export async function createCommentQuery({
       .returningAll()
       .executeTakeFirstOrThrow();
 
+    if (embedding) {
+      try { await indexContent(orgId,comment.id,"comment",JSON.parse(embedding)); }
+      catch(error) { console.error("Vector indexing failed",error); }
+    }
     return comment;
   } catch (error) {
     throw error;
