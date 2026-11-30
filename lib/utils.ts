@@ -55,8 +55,6 @@ export const getIsSubdirOrg = (urlString?: string | null) => {
 
   if (!url) return false;
 
-  const { host } = url;
-
   return getIsSelfHosted() || url.hostname === "localhost" || url.hostname.endsWith(".vercel.app") || url.hostname.endsWith(".workers.dev");
 };
 
@@ -71,7 +69,7 @@ export const getSubdomain = (urlString?: string | null) => {
 
   if (isSubdirOrg) {
     const segments = pathname.split("/").filter(Boolean);
-    return segments.length > 0 ? segments[0] : "";
+    return segments.length > 0 && !["get-started","api","auth"].includes(segments[0]) ? segments[0] : "";
   }
 
   const parts = hostname.split(".");
@@ -235,7 +233,7 @@ export const processImagesInHTML = async (html: string) => {
 
     try {
       const { publicUrl } = await uploadImage(dataUrl);
-      const imageBuffer = Buffer.from(rawBase64, "base64");
+      const imageBuffer = Uint8Array.from(atob(rawBase64), c => c.charCodeAt(0));
       const { width, height } = imageSize(imageBuffer);
 
       return {
