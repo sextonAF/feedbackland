@@ -59,3 +59,9 @@ feedbackland-react/node_modules/
 feedbackland-react/.npmrc
 feedbackland-react/.env*
 feedbackland-react/*.tsbuildinfo
+
+# Cloudflare build output and local secrets
+.open-next/
+.wrangler/
+.dev.vars*
+!.dev.vars.example
