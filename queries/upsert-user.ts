@@ -1,73 +1,22 @@
-"server-only";
-
+import "server-only";
 import { db } from "@/db/db";
-import { UpsertUser } from "@/lib/typings";
+import { sql } from "kysely";
+import type { UpsertUser } from "@/lib/typings";
 
 export const upsertUserQuery = async (args: UpsertUser) => {
-  try {
-    const { userId, orgSubdomain, name, photoURL } = args;
-    const email = args.email.toLowerCase();
-
-    return await db.transaction().execute(async (trx) => {
-      const org = await trx
-        .selectFrom("org")
-        .where("org.orgSubdomain", "=", orgSubdomain)
-        .selectAll()
-        .executeTakeFirstOrThrow();
-
-      const orgId = org.id;
-
-      let user = await trx
-        .selectFrom("user")
-        .where("user.id", "=", userId)
-        .selectAll()
-        .executeTakeFirst();
-
-      if (!user || !!(user && !user.name && name)) {
-        user = await trx
-          .insertInto("user")
-          .values({
-            id: userId,
-            email,
-            name,
-            photoURL,
-          })
-          .onConflict((oc) =>
-            oc.column("id").doUpdateSet({
-              name,
-            }),
-          )
-          .returningAll()
-          .executeTakeFirstOrThrow();
-      }
-
-      let userOrg = await trx
-        .selectFrom("user_org")
-        .where("userId", "=", userId)
-        .where("orgId", "=", orgId)
-        .selectAll()
-        .executeTakeFirst();
-
-      if (!userOrg) {
-        userOrg = await trx
-          .insertInto("user_org")
-          .values({
-            userId,
-            orgId,
-            role: "user",
-          })
-          .onConflict((oc) =>
-            oc.columns(["userId", "orgId"]).doUpdateSet({
-              orgId,
-            }),
-          )
-          .returningAll()
-          .executeTakeFirstOrThrow();
-      }
-
-      return { user, userOrg, org };
-    });
-  } catch (error) {
-    throw error;
-  }
+  const {userId,orgSubdomain,name,photoURL}=args;
+  const email=args.email.toLowerCase();
+  const org=await db.selectFrom("org").selectAll()
+    .where("orgSubdomain","=",orgSubdomain).executeTakeFirstOrThrow();
+  // Repeated/concurrent sign-ins are safe: the unique keys arbitrate both writes.
+  // Never replace an existing administrator role during provisioning.
+  const user=await db.insertInto("user").values({id:userId,email,name,photoURL})
+    .onConflict(oc=>oc.column("id").doUpdateSet({
+      name:sql<string | null>`COALESCE(NULLIF("user"."name",''),excluded."name")`
+    })).returningAll().executeTakeFirstOrThrow();
+  await db.insertInto("user_org").values({userId,orgId:org.id,role:"user"})
+    .onConflict(oc=>oc.columns(["userId","orgId"]).doNothing()).execute();
+  const userOrg=await db.selectFrom("user_org").selectAll()
+    .where("userId","=",userId).where("orgId","=",org.id).executeTakeFirstOrThrow();
+  return {user,userOrg,org};
 };
