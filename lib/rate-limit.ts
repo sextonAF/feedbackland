@@ -13,10 +13,8 @@ import { checkRateLimit } from "@/queries/check-rate-limit";
  * the key space.
  */
 export function getClientIp(headers: Headers): string {
-  const forwardedFor = headers.get("x-forwarded-for");
   const candidate =
-    forwardedFor?.split(",")[0]?.trim() ||
-    headers.get("x-real-ip")?.trim() ||
+    headers.get("cf-connecting-ip")?.trim() ||
     "unknown";
 
   // Longest possible IPv6 textual form is 45 chars; anything longer is junk.
