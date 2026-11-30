@@ -1,15 +1,15 @@
-import { Pool } from "pg";
-import { Kysely, PostgresDialect } from "kysely";
-import { DB } from "@/db/schema";
+import "server-only";
+import { Kysely } from "kysely";
+import type { DB } from "@/db/schema";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { CloudflareD1Dialect, type D1Binding } from "./d1-dialect";
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-
-const dialect = new PostgresDialect({
-  pool,
+const dialect = new CloudflareD1Dialect(() => {
+  const { env } = getCloudflareContext();
+  const binding = (env as unknown as { DB?: D1Binding }).DB;
+  if (!binding) throw new Error("Missing Cloudflare D1 binding: DB");
+  return binding;
 });
 
-const db = new Kysely<DB>({
-  dialect,
-});
-
-export { pool, dialect, db };
+const db = new Kysely<DB>({ dialect });
+export { dialect, db };
