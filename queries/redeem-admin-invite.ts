@@ -1,49 +1,12 @@
-"server-only";
-
+import "server-only";
 import { db } from "@/db/db";
+import { sql } from "kysely";
 
-export async function redeemAdminInviteQuery({
-  adminInviteToken,
-  userId,
-  orgId,
-}: {
-  adminInviteToken: string;
-  userId: string;
-  orgId: string;
+export async function redeemAdminInviteQuery({adminInviteToken,userId,orgId}: {
+  adminInviteToken:string;userId:string;orgId:string;
 }) {
-  try {
-    return await db.transaction().execute(async (trx) => {
-      const adminInvite = await trx
-        .selectFrom("admin_invites")
-        .where("token", "=", adminInviteToken)
-        .where("orgId", "=", orgId)
-        .selectAll()
-        .executeTakeFirst();
-
-      if (!adminInvite) {
-        throw new Error("Admin invite not found");
-      }
-
-      await trx
-        .insertInto("user_org")
-        .values({
-          userId,
-          orgId,
-          role: "admin",
-        })
-        .onConflict((oc) =>
-          oc.columns(["userId", "orgId"]).doUpdateSet({ role: "admin" }),
-        )
-        .execute();
-
-      await trx
-        .deleteFrom("admin_invites")
-        .where("token", "=", adminInviteToken)
-        .execute();
-
-      return true;
-    });
-  } catch (error) {
-    throw error;
-  }
+  // The trigger verifies the recipient, grants the role and consumes the token atomically.
+  await sql`INSERT INTO admin_invite_command ("orgId","userId","token")
+    VALUES (${orgId},${userId},${adminInviteToken})`.execute(db);
+  return true;
 }
