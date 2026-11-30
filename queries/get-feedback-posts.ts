@@ -2,7 +2,7 @@
 
 import { db } from "@/db/db";
 import { sql } from "kysely";
-import { cosineDistance } from "pgvector/kysely";
+import { searchContent } from "@/lib/cloudflare-vectors";
 import {
   FeedbackOrderBy,
   FeedbackPostsCursor,
@@ -36,6 +36,10 @@ export const getFeedbackPostsQuery = async ({
       return { feedbackPosts: [], nextCursor: undefined };
     }
 
+    const matches = isSearching && searchVector ? await searchContent(orgId,searchVector) : [];
+    // One bound JSON parameter avoids D1's per-statement variable limit.
+    const matchJson = JSON.stringify(matches.filter(m=>m.distance<maxDistance));
+    const distance = sql<number | null>`(SELECT json_extract(value,'$.distance') FROM json_each(${matchJson}) WHERE json_extract(value,'$.id') = ${sql.ref("feedback.id")})`;
     let query = db
       .selectFrom("feedback")
       .where("feedback.orgId", "=", orgId)
@@ -70,7 +74,7 @@ export const getFeedbackPostsQuery = async ({
             .end()
             .as("hasUserUpvote"),
         isSearching
-          ? cosineDistance("feedback.embedding", searchVector).as("distance")
+          ? distance.as("distance")
           : sql<null>`null`.as("distance"),
         // createdAt is stored to microseconds, but the driver hands back a JS
         // Date, which only holds milliseconds. Paging on the rounded value
@@ -88,7 +92,7 @@ export const getFeedbackPostsQuery = async ({
     if (isSearching) {
       query = query
         .where(
-          cosineDistance("feedback.embedding", searchVector),
+          distance,
           "<",
           maxDistance,
         )
@@ -103,13 +107,13 @@ export const getFeedbackPostsQuery = async ({
         query = query.where((eb) =>
           eb.or([
             eb(
-              cosineDistance("feedback.embedding", searchVector),
+              distance,
               ">",
               cursor.distance,
             ),
             eb.and([
               eb(
-                cosineDistance("feedback.embedding", searchVector),
+                distance,
                 "=",
                 cursor.distance,
               ),
