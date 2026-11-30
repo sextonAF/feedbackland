@@ -5,8 +5,6 @@ import { createTRPCClient, httpBatchLink } from "@trpc/client";
 import { useState } from "react";
 import { createTRPCContext } from "@trpc/tanstack-react-query";
 import type { AppRouter } from "@/trpc";
-import { auth } from "@/lib/firebase/client";
-import { Auth, getIdToken } from "firebase/auth";
 import superjson from "superjson";
 import { getSubdomain, getVercelUrl } from "@/lib/utils";
 
@@ -40,11 +38,6 @@ const getQueryClient = () => {
   }
 };
 
-async function getAuthIdToken(auth: Auth) {
-  await auth.authStateReady();
-  if (!auth.currentUser) return;
-  return await getIdToken(auth.currentUser);
-}
 
 const getBaseUrl = () => {
   // browser should use relative url
@@ -68,11 +61,9 @@ export const TRPCClientProvider = ({
           transformer: superjson,
           url: `${getBaseUrl()}/api/trpc`,
           headers: async () => {
-            const idToken = await getAuthIdToken(auth);
             const subdomain = getSubdomain();
 
             return {
-              ...(!!idToken && { Authorization: `Bearer ${idToken}` }),
               ...(!!subdomain && { subdomain: subdomain }),
             };
           },
