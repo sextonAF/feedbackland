@@ -1,3 +1,4 @@
+import { completeText } from "@/lib/workers-ai";
 "server-only";
 
 import { db } from "@/db/db";
@@ -9,8 +10,6 @@ import {
   getImageUrls,
   getPlainText,
   isInappropriateCheck,
-  LLM_MODEL,
-  REASONING,
 } from "@/lib/utils-server";
 
 const getTitleAndCategory = async ({ plainText }: { plainText: string }) => {
@@ -48,37 +47,7 @@ const getTitleAndCategory = async ({ plainText }: { plainText: string }) => {
       Remember: Return ONLY the JSON object, nothing else!
     `;
 
-    const response = await fetch(
-      "https://openrouter.ai/api/v1/chat/completions",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: LLM_MODEL,
-          messages: [
-            {
-              role: "system",
-              content: prompt,
-            },
-            {
-              role: "user",
-              content: plainText,
-            },
-          ],
-          // Runs alongside the moderation check while the author waits. A title
-          // and a three-way label do not need deliberation.
-          reasoning: REASONING.mechanical,
-          response_format: { type: "json_object" },
-        }),
-      },
-    );
-
-    const data = await response.json();
-
-    const content = data.choices[0]?.message?.content || "";
+    const content=await completeText([{role:"system",content:prompt},{role:"user",content:plainText}],true);
 
     const parsedContent = JSON.parse(content) as {
       title: string;
@@ -86,6 +55,7 @@ const getTitleAndCategory = async ({ plainText }: { plainText: string }) => {
     };
 
     const { title, category } = parsedContent;
+    if(typeof title!=="string"||!title.trim()||!["idea","issue","general feedback"].includes(category))throw new Error("Invalid AI categorization");
 
     return { title, category };
   } catch (error) {
