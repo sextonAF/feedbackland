@@ -1,3 +1,4 @@
+import { completeText } from "@/lib/workers-ai";
 import { z } from "zod/v4";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure } from "@/lib/trpc";
@@ -19,7 +20,7 @@ import {
   SCORE_WEIGHTS,
   clamp,
 } from "@/lib/insights";
-import { LLM_MODEL, REASONING, getPlainText } from "@/lib/utils-server";
+import { LLM_MODEL, getPlainText } from "@/lib/utils-server";
 
 const CHUNK_SIZE = 200;
 const MAX_CHUNKS = 5;
@@ -251,44 +252,7 @@ const callModel = async ({
   user: string;
   signal: AbortSignal;
 }): Promise<unknown> => {
-  const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
-      "Content-Type": "application/json",
-    },
-    signal,
-    body: JSON.stringify({
-      model: LLM_MODEL,
-      // No temperature. Gemini 3 is documented to loop or degrade below its
-      // default of 1.0, and the run-to-run stability the old low setting was
-      // reaching for does not come from wording anyway: `matchToExisting` pairs
-      // an insight with its previous self by how much their post ids overlap,
-      // so a retitled insight still keeps its identity and its decision.
-      //
-      // Grouping a few hundred posts and rating severity is the one genuinely
-      // deliberative call in the app, so it is the one that keeps a real
-      // thinking budget. Stated outright rather than left to the model default,
-      // which differs per model. `exclude` drops the reasoning from the
-      // response; it does not stop it being generated or billed.
-      reasoning: { ...REASONING.deliberative, exclude: true },
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: user },
-      ],
-    }),
-  });
-
-  if (!response.ok) {
-    const body = await response.text().catch(() => "");
-    throw new Error(
-      `OpenRouter HTTP ${response.status} ${response.statusText}: ${body.slice(0, 500)}`,
-    );
-  }
-
-  const data = await response.json().catch(() => null);
-  const content = data?.choices?.[0]?.message?.content;
+  const content=await completeText([{role:"system",content:system},{role:"user",content:user}],true,signal);
 
   if (typeof content !== "string" || content.length === 0) {
     throw new Error("The model returned an empty response");
