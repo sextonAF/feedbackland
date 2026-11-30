@@ -1,6 +1,7 @@
-import { convertToModelMessages, streamText, type UIMessage } from "ai";
-import { createOpenRouter } from "@openrouter/ai-sdk-provider";
-import { adminAuth } from "@/lib/firebase/admin";
+import { createUIMessageStream, createUIMessageStreamResponse, type UIMessage } from "ai";
+import { completeText } from "@/lib/workers-ai";
+import { checkRateLimit } from "@/queries/check-rate-limit";
+import { readSession, sameOrigin } from "@/lib/oidc-session";
 import { getUserWithRoleAndOrgQuery } from "@/queries/get-user-with-role-and-org";
 import { getFeedbackCorpusQuery } from "@/queries/get-feedback-corpus";
 import { getFeedbackPostCountQuery } from "@/queries/get-feedback-post-count";
@@ -9,13 +10,10 @@ import {
   ASK_AI_MAX_POSTS,
   CITATION_SCHEME,
 } from "@/lib/ask-ai";
-import { LLM_MODEL, REASONING, getPlainText } from "@/lib/utils-server";
+import { getPlainText } from "@/lib/utils-server";
 
 export const maxDuration = 30;
 
-const openrouter = createOpenRouter({
-  apiKey: process.env.OPENROUTER_API_KEY,
-});
 
 /**
  * The same three checks every tRPC admin procedure makes, for the same reason:
@@ -25,18 +23,15 @@ const openrouter = createOpenRouter({
  */
 const resolveAdminOrgId = async (req: Request): Promise<string | null> => {
   const orgSubdomain = req.headers.get("subdomain");
-  const idToken = req.headers.get("authorization")?.split(" ")?.[1];
-
-  if (!orgSubdomain || !idToken) return null;
-
-  const firebaseUser = await adminAuth.verifyIdToken(idToken).catch(() => null);
+  if (!orgSubdomain || !sameOrigin(req)) return null;
+  const firebaseUser = await readSession(req);
 
   if (!firebaseUser?.uid) return null;
 
   const membership = await getUserWithRoleAndOrgQuery({
     userId: firebaseUser.uid,
     orgSubdomain,
-  });
+  }).catch(()=>null);
 
   if (membership?.userRole !== "admin" || !membership?.orgId) return null;
 
@@ -197,15 +192,12 @@ export async function POST(req: Request) {
     return new Response("No messages were sent", { status: 400 });
   }
 
-  // The client owns this shape, so a malformed thread is a bad request rather
-  // than a crash.
-  const messages = await convertToModelMessages(body.messages).catch(
-    () => null,
-  );
-
-  if (!messages) {
-    return new Response("Those messages could not be read", { status: 400 });
-  }
+  const rate=await checkRateLimit({key:"ask-ai:"+orgId,limit:15,windowSeconds:60});
+  if(!rate.allowed)return new Response("Too many requests",{status:429});
+  const messages=body.messages.slice(-20).filter(m=>m.role==="user"||m.role==="assistant").map(m=>({
+    role:m.role,content:m.parts.filter(p=>p.type==="text").map(p=>p.text).join("\n").slice(0,10000)
+  }));
+  if(!messages.length||messages.at(-1)?.role!=="user")return new Response("Invalid conversation",{status:400});
 
   const now = new Date();
 
@@ -229,49 +221,19 @@ export async function POST(req: Request) {
     getFeedbackPostCountQuery({ orgId }),
   ]);
 
-  const result = streamText({
-    model: openrouter(LLM_MODEL),
-    // No temperature. Gemini 3 is documented to loop or degrade below its
-    // default of 1.0, and what actually keeps these answers honest is the prompt
-    // and the citations it has to produce, not a narrow sampling window.
-    providerOptions: {
-      openrouter: {
-        // This prompt promises exact counts, and the cheapest level does not
-        // deliver them — asked to count posts in a seeded board it answered 16
-        // where the answer was 17, while one level up got it right. One level up
-        // is also faster than the model's own default, so the ceiling on this
-        // route gets easier rather than tighter.
-        reasoning: { ...REASONING.analytical },
-      },
-    },
-    // The corpus is the overwhelming majority of this prompt and it is re-sent
-    // in full on every turn, so it is worth marking as cacheable: a repeated
-    // prefix is billed at a quarter of the input price. Passed as a message
-    // rather than a bare string only because that is the shape that can carry
-    // the breakpoint.
-    //
-    // The breakpoint is doing real work. Left implicit, the model caches this
-    // prompt only on a best-effort basis — measured against a board-sized
-    // prompt it recovered 82% on one attempt and nothing at all on the next.
-    // Marked explicitly it recovered all of it, every time. The cache lives for
-    // about five minutes and does not renew, so it pays on a conversation
-    // someone is actually having and quietly does nothing on one they abandon.
-    system: {
-      role: "system",
-      content: buildSystemPrompt({
-        posts: corpus
-          .map((post, index) => formatPost(post, index, todayNumber, formatDate))
-          .join("\n\n"),
-        total: Math.max(total, corpus.length),
-        included: corpus.length,
-        today: formatDate.format(now),
-      }),
-      providerOptions: {
-        openrouter: { cacheControl: { type: "ephemeral" } },
-      },
-    },
-    messages,
+  const system=buildSystemPrompt({
+    posts:corpus.map((post,index)=>formatPost(post,index,todayNumber,formatDate)).join("\n\n"),
+    total:Math.max(total,corpus.length),included:corpus.length,today:formatDate.format(now)
   });
-
-  return result.toUIMessageStreamResponse();
+  const stream=createUIMessageStream({
+    execute:async({writer})=>{
+      const answer=await completeText([{role:"system",content:system},...messages],false,req.signal);
+      const id=crypto.randomUUID();
+      writer.write({type:"text-start",id});
+      writer.write({type:"text-delta",id,delta:answer});
+      writer.write({type:"text-end",id});
+    },
+    onError:()=>"AI service unavailable. Please try again."
+  });
+  return createUIMessageStreamResponse({stream});
 }
