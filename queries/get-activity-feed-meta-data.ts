@@ -45,19 +45,19 @@ export const getActivityFeedMetaDataQuery = async ({
           .on("activity_seen.userId", "=", userId),
       )
       .select(() => [
-        sql<number>`COUNT(CASE WHEN activity_seen."userId" IS NULL THEN 1 END)::int`.as(
+        sql<number>`COUNT(CASE WHEN activity_seen."userId" IS NULL THEN 1 END)`.as(
           "totalUnseenCount",
         ),
-        sql<number>`COUNT(CASE WHEN activity.type = 'post' AND activity.category = 'idea' AND activity_seen."userId" IS NULL THEN 1 END)::int`.as(
+        sql<number>`COUNT(CASE WHEN activity.type = 'post' AND activity.category = 'idea' AND activity_seen."userId" IS NULL THEN 1 END)`.as(
           "unseenIdeasPostCount",
         ),
-        sql<number>`COUNT(CASE WHEN activity.type = 'post' AND activity.category = 'issue' AND activity_seen."userId" IS NULL THEN 1 END)::int`.as(
+        sql<number>`COUNT(CASE WHEN activity.type = 'post' AND activity.category = 'issue' AND activity_seen."userId" IS NULL THEN 1 END)`.as(
           "unseenIssuesPostCount",
         ),
-        sql<number>`COUNT(CASE WHEN activity.type = 'post' AND activity.category = 'general feedback' AND activity_seen."userId" IS NULL THEN 1 END)::int`.as(
+        sql<number>`COUNT(CASE WHEN activity.type = 'post' AND activity.category = 'general feedback' AND activity_seen."userId" IS NULL THEN 1 END)`.as(
           "unseenGeneralFeedbackPostCount",
         ),
-        sql<number>`COUNT(CASE WHEN activity.type = 'comment' AND activity_seen."userId" IS NULL THEN 1 END)::int`.as(
+        sql<number>`COUNT(CASE WHEN activity.type = 'comment' AND activity_seen."userId" IS NULL THEN 1 END)`.as(
           "unseenCommentCount",
         ),
       ]);
