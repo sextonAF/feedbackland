@@ -34,8 +34,8 @@ const numerics = new Set(["upvotes","commentCount","recentCommentCount","priorit
 export function decodeD1Row(row: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(row).map(([key,value])=>{
     if (value==null) return [key,value];
-    if (timestamps.has(key) && typeof value==="string") return [key,new Date(value)];
-    if (booleans.has(key)) return [key,value===1 || value===true];
+    if ((timestamps.has(key) || /(?:CreatedAt|UpdatedAt|_createdAt|_updatedAt)$/.test(key)) && typeof value==="string") return [key,new Date(value)];
+    if ((booleans.has(key) || key==="org_isClaimed")) return [key,value===1 || value===true];
     if (numerics.has(key)) return [key,String(value)];
     if ((key==="ids" || key==="signals") && typeof value==="string") return [key,JSON.parse(value)];
     return [key,value];
