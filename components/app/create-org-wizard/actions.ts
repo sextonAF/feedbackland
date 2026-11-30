@@ -6,7 +6,9 @@ import { hasClaimedOrgQuery } from "@/queries/has-claimed-org";
 import { createOrgSchema } from "./validations";
 import { claimOrgSchema } from "@/lib/schemas";
 import { claimOrgQuery } from "@/queries/claim-org";
-import { adminAuth } from "@/lib/firebase/admin";
+import { readSession, SESSION_COOKIE } from "@/lib/oidc-session";
+import { cookies } from "next/headers";
+import { db } from "@/db/db";
 import { getIsSelfHosted } from "@/lib/utils";
 
 export const createOrgAction = actionClient
@@ -39,13 +41,14 @@ export const createOrgAction = actionClient
 
 export const claimOrgAction = actionClient
   .inputSchema(claimOrgSchema)
-  .action(async ({ parsedInput: { idToken, orgId } }) => {
+  .action(async ({ parsedInput: { orgId } }) => {
     try {
-      // Verify the token server-side and take the uid from it. A client could
-      // otherwise claim any unclaimed org as any user id it liked, granting
-      // itself (or someone else) admin.
-      const { uid } = await adminAuth.verifyIdToken(idToken);
-
+      const cookie=(await cookies()).get(SESSION_COOKIE)?.value;
+      const identity=await readSession(new Request("https://internal.invalid",{headers:{cookie:cookie?SESSION_COOKIE+"="+cookie:""}}));
+      if(!identity || identity.email.toLowerCase()!==process.env.SETUP_ADMIN_EMAIL?.toLowerCase()) throw new Error("Not authorized to claim organization");
+      const uid=identity.uid;
+      await db.selectFrom("org").select("id").where("id","=",orgId).executeTakeFirstOrThrow();
+      await db.insertInto("user").values({id:uid,email:identity.email,name:identity.name,photoURL:identity.photoURL}).onConflict(oc=>oc.column("id").doNothing()).execute();
       const org = await claimOrgQuery({ userId: uid, orgId });
 
       return { success: true, org };
