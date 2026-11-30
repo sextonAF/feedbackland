@@ -1,6 +1,7 @@
 "server-only";
 
 import { db } from "@/db/db";
+import { indexContent } from "@/lib/cloudflare-vectors";
 import { FeedbackCategory } from "@/lib/typings";
 import {
   clean,
@@ -135,6 +136,10 @@ export async function createFeedbackPostQuery({
       .returningAll()
       .executeTakeFirstOrThrow();
 
+    if (embedding) {
+      try { await indexContent(orgId,feedbackPost.id,"feedback",JSON.parse(embedding)); }
+      catch(error) { console.error("Vector indexing failed",error); }
+    }
     return feedbackPost;
   } catch (error) {
     throw error;
