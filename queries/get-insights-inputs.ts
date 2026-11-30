@@ -21,9 +21,7 @@ const STATUS_COMMENT_PREFIX = "Updated status to%";
  * board on the next run.
  */
 export const getInsightsInputs = async ({ orgId }: { orgId: string }) => {
-  const windowStart = sql<Date>`now() - ${sql.raw(
-    `interval '${MOMENTUM_WINDOW_DAYS} days'`,
-  )}`;
+  const windowStart = sql<Date>`${new Date(Date.now() - MOMENTUM_WINDOW_DAYS * 86400000).toISOString()}`;
 
   const postsPromise = db
     .selectFrom("feedback")
