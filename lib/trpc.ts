@@ -1,5 +1,5 @@
 import superjson from "superjson";
-import { adminAuth } from "@/lib/firebase/admin";
+import { readSession, sameOrigin } from "@/lib/oidc-session";
 import { initTRPC, TRPCError } from "@trpc/server";
 import z, { ZodError } from "zod/v4";
 import { getUserWithRoleAndOrgQuery } from "@/queries/get-user-with-role-and-org";
@@ -7,17 +7,14 @@ import { getOrgQuery } from "@/queries/get-org";
 import { UserRole } from "@/lib/typings";
 import { getClientIp } from "@/lib/rate-limit";
 
-const getFirebaseUser = async (req: Request) => {
-  const authorization = req.headers.get("authorization");
-  const idToken = authorization?.split(" ")?.[1];
-  const user = idToken ? await adminAuth.verifyIdToken(idToken) : null;
-  return user;
-};
 
 export const createContext = async ({ req }: { req: Request }) => {
   const orgSubdomain = req?.headers?.get("subdomain");
   const ip = getClientIp(req.headers);
-  const firebaseUser = await getFirebaseUser(req);
+  if (req.method !== "GET" && req.method !== "HEAD" && !sameOrigin(req)) {
+    throw new TRPCError({code:"FORBIDDEN",message:"Invalid request origin"});
+  }
+  const firebaseUser = await readSession(req);
   const userId = firebaseUser?.uid || null;
   const userEmail = firebaseUser?.email || null;
   let orgId: string | null | undefined;
@@ -94,7 +91,7 @@ const userProcedureMiddleware = publicProcedureMiddleware.unstable_pipe(
   (opts) => {
     const { ctx } = opts;
 
-    if (!ctx.userId) {
+    if (!ctx.userId || !ctx.userRole) {
       throw new TRPCError({
         code: "UNAUTHORIZED",
         message: "No userId was found",
