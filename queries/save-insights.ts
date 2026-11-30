@@ -53,66 +53,11 @@ export const saveInsightsQuery = async ({
   archiveIds: string[];
   run: InsightsRunWrite;
 }) => {
-  return await db.transaction().execute(async (trx) => {
-    const seenAt = new Date();
-
-    for (const insight of insights) {
-      const shared = {
-        title: insight.title,
-        description: insight.description,
-        ids: insight.ids,
-        priority: String(insight.priority),
-        reach: String(insight.reach),
-        momentum: String(insight.momentum),
-        upvotes: String(insight.upvotes),
-        commentCount: String(insight.commentCount),
-        category: insight.category,
-        effort: insight.effort,
-        signals: sql<string>`${JSON.stringify(insight.signals)}::jsonb`,
-      };
-
-      if (insight.existingId) {
-        // firstSeenAt is deliberately absent: it belongs to the insight's history,
-        // not to this run.
-        await trx
-          .updateTable("insights")
-          .set({ ...shared, lastSeenAt: seenAt, isArchived: false })
-          .where("insights.id", "=", insight.existingId)
-          .where("insights.orgId", "=", orgId)
-          .execute();
-      } else {
-        await trx
-          .insertInto("insights")
-          .values({ orgId, ...shared })
-          .execute();
-      }
-    }
-
-    if (archiveIds.length > 0) {
-      await trx
-        .updateTable("insights")
-        .set({ isArchived: true })
-        .where("insights.orgId", "=", orgId)
-        .where("insights.id", "in", archiveIds)
-        .execute();
-    }
-
-    await trx
-      .insertInto("insight_reports")
-      .values({
-        orgId,
-        postsTotal: String(run.postsTotal),
-        postsAnalyzed: String(run.postsAnalyzed),
-        postsClustered: String(run.postsClustered),
-        insightCount: String(run.insightCount),
-        newInsightCount: String(run.newInsightCount),
-        archivedInsightCount: String(run.archivedInsightCount),
-        model: run.model,
-      })
-      .execute();
-
-    return true;
-  });
+  const payload = JSON.stringify({ insights, archiveIds, run });
+  const createdAt = new Date().toISOString();
+  await sql`INSERT INTO insight_run_command ("orgId","payload","createdAt")
+    VALUES (${orgId},${payload},${createdAt})`.execute(db);
+  return true;
 };
 
 /** Insights the generator matches against, including archived ones. */
