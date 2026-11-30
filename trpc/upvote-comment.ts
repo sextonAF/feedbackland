@@ -9,10 +9,11 @@ export const upvoteComment = userProcedure
       allowUndo: z.boolean().optional(),
     }),
   )
-  .mutation(async ({ input: { commentId, allowUndo }, ctx: { userId } }) => {
+  .mutation(async ({ input: { commentId, allowUndo }, ctx: { userId, orgId } }) => {
     try {
       return await upvoteCommentQuery({
         userId,
+        orgId,
         commentId,
         allowUndo,
       });
