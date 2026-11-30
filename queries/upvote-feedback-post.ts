@@ -1,65 +1,20 @@
-"server-only";
-
+import "server-only";
+import { sql } from "kysely";
 import { db } from "@/db/db";
 
-export async function upvoteFeedbackPostQuery({
-  userId,
-  postId,
-  allowUndo = true,
-}: {
-  userId: string;
-  postId: string;
-  allowUndo?: boolean;
+// D1 vote counters are maintained by database triggers. The upsert and
+// after-update trigger together toggle an existing vote atomically.
+export async function upvoteFeedbackPostQuery({userId,postId,allowUndo=true}: {
+  userId:string;postId:string;allowUndo?:boolean;
 }) {
-  try {
-    return await db.transaction().execute(async (trx) => {
-      const userUpvote = await trx
-        .selectFrom("user_upvote")
-        .where("user_upvote.userId", "=", userId)
-        .where("user_upvote.contentId", "=", postId)
-        .selectAll()
-        .executeTakeFirst();
-
-      const hasUpvote = !!userUpvote;
-
-      if (hasUpvote && allowUndo) {
-        await trx
-          .updateTable("feedback")
-          .set({
-            upvotes: (eb) => eb("upvotes", "-", "1"),
-          })
-          .where("id", "=", postId)
-          .execute();
-
-        await trx
-          .deleteFrom("user_upvote")
-          .where("userId", "=", userId)
-          .where("contentId", "=", postId)
-          .execute();
-      }
-
-      if (!hasUpvote) {
-        await trx
-          .updateTable("feedback")
-          .set({
-            upvotes: (eb) => eb("upvotes", "+", "1"),
-          })
-          .where("id", "=", postId)
-          .execute();
-
-        await trx
-          .insertInto("user_upvote")
-          .values({
-            userId,
-            contentId: postId,
-          })
-          .execute();
-      }
-
-      return { success: true };
-    });
-  } catch (error) {
-    console.error("Error for upvoteFeedbackPostQuery", error);
-    throw error;
+  const target = await db.selectFrom("feedback").select("id").where("id","=",postId).executeTakeFirstOrThrow();
+  if (allowUndo) {
+    await sql`INSERT INTO user_upvote ("userId","contentId")
+      SELECT ${userId}, id FROM "feedback" WHERE id = ${target.id}
+      ON CONFLICT ("userId","contentId") DO UPDATE SET "contentId"=excluded."contentId"`.execute(db);
+  } else {
+    await db.insertInto("user_upvote").values({userId,contentId:target.id})
+      .onConflict(oc=>oc.columns(["userId","contentId"]).doNothing()).execute();
   }
+  return {success:true};
 }
