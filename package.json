@@ -20,7 +20,11 @@
     "migrate-down": "npx kysely migrate:down",
     "kysely-codegen": "npx kysely-codegen --dialect postgres --out-file db/schema.ts",
     "schema-dump": "npx supabase db dump -f db/schema.sql",
-    "widget-dev": "concurrently -k -n vite,next \"npm run build:watch -w feedbackland-react\" \"next dev --turbopack\""
+    "widget-dev": "concurrently -k -n vite,next \"npm run build:watch -w feedbackland-react\" \"next dev --turbopack\"",
+    "build:worker": "opennextjs-cloudflare build",
+    "deploy:worker": "opennextjs-cloudflare deploy",
+    "preview:worker": "opennextjs-cloudflare preview",
+    "test:d1": "node scripts/test-d1-schema.mjs"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.69",
@@ -144,7 +148,8 @@
     "uuid": "^14.0.2",
     "vaul": "^1.1.2",
     "zod": "^4.6.4",
-    "zustand": "^5.0.15"
+    "zustand": "^5.0.15",
+    "@opennextjs/cloudflare": "latest"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",
@@ -164,6 +169,7 @@
     "prettier": "^3.9.6",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tailwindcss": "^4.3.3",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "wrangler": "latest"
   }
 }
