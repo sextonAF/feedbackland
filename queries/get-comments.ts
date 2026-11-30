@@ -56,7 +56,7 @@ export const getCommentsQuery = async ({
         // Date, which only holds milliseconds. Paging on the rounded value
         // strands every comment inside the cursor's millisecond, so keep an
         // exact copy for the cursor. Stripped again before returning.
-        sql<string>`to_char(${sql.ref("comment.createdAt")} at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
+        sql<string>`CAST(${sql.ref("comment.createdAt")} AS TEXT)`.as(
           "createdAtExact",
         ),
       ])
@@ -67,7 +67,7 @@ export const getCommentsQuery = async ({
       // Date, which would round to milliseconds again. id breaks ties so the
       // sort is total and two comments in the same instant cannot hide each
       // other across a page boundary.
-      const at = sql<Date>`${cursor.createdAt}::timestamptz`;
+      const at = sql<Date>`${cursor.createdAt}`;
 
       query = query.where((eb) =>
         eb.or([
