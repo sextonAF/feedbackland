@@ -1,0 +1,23 @@
+name: Cloudflare validation
+on:
+  push:
+    branches: [cloudflare-native]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm run test:d1
+      - run: npm run typecheck
+      - run: npm run build:worker
+        env:
+          NEXT_PUBLIC_SELF_HOSTED: 'true'
+          SELF_HOSTED: 'true'
