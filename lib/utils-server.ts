@@ -1,4 +1,4 @@
-import pgvector from "pgvector/pg";
+import { embedText } from "@/lib/cloudflare-vectors";
 import { parse, HTMLElement } from "node-html-parser";
 import { convert } from "html-to-text";
 import sanitizeHtml from "sanitize-html";
@@ -32,48 +32,12 @@ export const REASONING = {
   deliberative: { effort: "medium" },
 } as const satisfies Record<string, { effort: string }>;
 
-type EmbeddingTaskType = "RETRIEVAL_DOCUMENT" | "RETRIEVAL_QUERY";
-
-const generateVector = async (text: string, taskType: EmbeddingTaskType) => {
-  try {
-    const response = await fetch("https://openrouter.ai/api/v1/embeddings", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-embedding-001",
-        input: text,
-        encoding_format: "float",
-        task_type: taskType,
-      }),
-    });
-
-    const data = await response.json();
-
-    return data?.data?.[0]?.embedding || null;
-  } catch {
-    return null;
-  }
+export const generateQueryVector = async (text:string):Promise<number[]|null> => {
+  try { return await embedText(text); } catch(error) { console.error("Embedding failed",error); return null; }
 };
-
-export const generateQueryVector = async (text: string) => {
-  return generateVector(text, "RETRIEVAL_QUERY");
-};
-
-export const generateSQLEmbedding = async (text: string) => {
-  try {
-    const vector = await generateVector(text, "RETRIEVAL_DOCUMENT");
-
-    if (vector) {
-      return pgvector.toSql(vector);
-    }
-
-    return null;
-  } catch {
-    return null;
-  }
+export const generateSQLEmbedding = async (text:string):Promise<string|null> => {
+  const vector=await generateQueryVector(text);
+  return vector ? JSON.stringify(vector) : null;
 };
 
 export const isInappropriateCheck = async ({
