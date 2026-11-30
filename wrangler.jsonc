@@ -28,5 +28,11 @@
       "binding": "IMAGES",
       "bucket_name": "feedbackland-images"
     }
+  ],
+  "vectorize": [
+    {
+      "binding": "VECTORS",
+      "index_name": "feedbackland-vectors"
+    }
   ]
 }
