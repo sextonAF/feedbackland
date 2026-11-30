@@ -16,6 +16,7 @@ jobs:
           node-version: '24'
       - run: npm install --ignore-scripts --no-audit --no-fund
       - run: npm run test:d1
+      - run: npm run build -w feedbackland-react
       - run: npm run typecheck
       - run: npm run build:worker
         env:
