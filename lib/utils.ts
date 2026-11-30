@@ -59,7 +59,7 @@ export const getIsSubdirOrg = (urlString?: string | null) => {
 
   const { host } = url;
 
-  return host?.includes("localhost") || host?.includes("vercel.app");
+  return getIsSelfHosted() || url.hostname === "localhost" || url.hostname.endsWith(".vercel.app") || url.hostname.endsWith(".workers.dev");
 };
 
 export const getSubdomain = (urlString?: string | null) => {
