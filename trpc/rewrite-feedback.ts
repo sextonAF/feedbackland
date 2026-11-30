@@ -1,7 +1,7 @@
+import { completeText } from "@/lib/workers-ai";
 import { z } from "zod/v4";
 import { TRPCError } from "@trpc/server";
 import { publicProcedure } from "@/lib/trpc";
-import { LLM_MODEL, REASONING } from "@/lib/utils-server";
 import { enforceRewriteLimit } from "@/lib/rate-limit";
 
 export const rewriteFeedback = publicProcedure
@@ -35,42 +35,7 @@ Rules:
 - Keep the result roughly the same length as the original, or slightly shorter if you can remove redundancy
 - If the original is already well-written, only make minor improvements`;
 
-    const response = await fetch(
-      "https://openrouter.ai/api/v1/chat/completions",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: LLM_MODEL,
-          messages: [
-            {
-              role: "system",
-              content: systemPrompt,
-            },
-            {
-              role: "user",
-              content: `Please improve this feedback post:\n\n${description}`,
-            },
-          ],
-          // The author is watching a spinner on their own draft. One pass over
-          // one piece of text reads the same at every level, so take the fast one.
-          reasoning: REASONING.mechanical,
-        }),
-      },
-    );
-
-    if (!response.ok) {
-      throw new Error(
-        `AI service returned an error (status ${response.status}). Please try again.`,
-      );
-    }
-
-    const data = await response.json();
-
-    const rewrittenText = data?.choices?.[0]?.message?.content;
+    const rewrittenText=await completeText([{role:"system",content:systemPrompt},{role:"user",content:description}]);
 
     if (!rewrittenText || rewrittenText.trim().length === 0) {
       throw new Error("Invalid or empty response from the AI");
